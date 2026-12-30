@@ -8,17 +8,17 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ausgaben">
-<meta name="theme-color" content="#262d66">
+<meta name="theme-color" content="#1b2030">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>
-:root{--bg:#fff;--card:#fff;--ink:#2b2b38;--mute:#6b6e7b;--line:#dcdde3;--acc:#4a4fa0;--accink:#fff;--soft:#eef0f8;--pill:#f7f7fa;--go:#ef8a35;--goink:#23180d;--warn:#b13f45;--tint:15%;
+:root{--bg:#fff;--card:#fff;--ink:#2b2b38;--mute:#6b6e7b;--line:#dcdde3;--acc:#4a4fa0;--accink:#fff;--soft:#eef0f8;--pill:#f7f7fa;--go:#ef8a35;--goink:#23180d;--warn:#b13f45;--tint:15%;--top:#242a3d;
 --s1:#e8862c;--s2:#b13f45;--s3:#5d9440;--s4:#d8bf2a;--s5:#4fa9d9;--s6:#b566d6;--s7:#3b51a8;--rest:#5f7a87;color-scheme:light}
-@media (prefers-color-scheme:dark){:root:where(:not([data-theme=light])){--bg:#111315;--card:#1c1f22;--ink:#e4e5e8;--mute:#9a9da4;--line:#32363a;--acc:#444cb0;--accink:#fff;--soft:#1d2030;--pill:#2a2c30;--go:#ef8a35;--goink:#1b1208;--warn:#e58b88;--tint:20%;
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme=light])){--bg:#111315;--card:#1c1f22;--ink:#e4e5e8;--mute:#9a9da4;--line:#32363a;--acc:#444cb0;--accink:#fff;--soft:#1d2030;--pill:#2a2c30;--go:#ef8a35;--goink:#1b1208;--warn:#e58b88;--tint:20%;--top:#1b2030;
 --s1:#f0973f;--s2:#c4555a;--s3:#8db95c;--s4:#e6d24c;--s5:#7cc4ea;--s6:#c07ade;--s7:#5f78d6;--rest:#5c7f90;color-scheme:dark}}
-:root[data-theme=dark]{--bg:#111315;--card:#1c1f22;--ink:#e4e5e8;--mute:#9a9da4;--line:#32363a;--acc:#444cb0;--accink:#fff;--soft:#1d2030;--pill:#2a2c30;--go:#ef8a35;--goink:#1b1208;--warn:#e58b88;--tint:20%;
+:root[data-theme=dark]{--bg:#111315;--card:#1c1f22;--ink:#e4e5e8;--mute:#9a9da4;--line:#32363a;--acc:#444cb0;--accink:#fff;--soft:#1d2030;--pill:#2a2c30;--go:#ef8a35;--goink:#1b1208;--warn:#e58b88;--tint:20%;--top:#1b2030;
 --s1:#f0973f;--s2:#c4555a;--s3:#8db95c;--s4:#e6d24c;--s5:#7cc4ea;--s6:#c07ade;--s7:#5f78d6;--rest:#5c7f90;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 ui-rounded,-apple-system,system-ui,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
@@ -27,7 +27,7 @@ button{cursor:pointer;border:1px solid var(--line);background:var(--card);border
 button:disabled{opacity:.5}
 button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
 [hidden]{display:none!important}
-main{max-width:480px;margin:0 auto;padding:6px 14px calc(104px + env(safe-area-inset-bottom,0px))}
+main{max-width:480px;margin:0 auto;padding:4px 14px calc(76px + env(safe-area-inset-bottom,0px)*.6)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -119,13 +119,25 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 
 <style>
 /* Kopf in Blau, darunter das Blatt mit runden Ecken */
-#top{position:sticky;top:0;z-index:4;background:#262d66;color:#fff;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 26px}
-#top::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:23px;background:var(--bg);border-radius:22px 22px 0 0}
+#top{position:sticky;top:0;z-index:4;background:var(--top);color:#fff;padding:calc(5px + env(safe-area-inset-top,0px)) 14px 21px}
+#top::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:17px;background:var(--bg);border-radius:16px 16px 0 0}
 #topIn{max-width:452px;margin:0 auto;min-height:40px;display:flex;align-items:center;gap:4px}
 #topIn b{font-size:20px;flex:1}
 #topIn button{flex:1;border:0;background:none;color:#fff;border-radius:99px;padding:8px 4px;font-size:16px}
 #topIn button.on{background:rgba(255,255,255,.2)!important;color:#fff!important}
 #topIn button:focus-visible{outline-color:#fff}
+#topIn .row,#topIn .head{flex:1;margin:0;gap:4px}
+#topIn .mhead button{flex:none;width:44px;background:rgba(255,255,255,.1);font-size:20px;line-height:1}
+#topIn .mhead h2{font-size:22px}
+::placeholder{color:var(--mute);opacity:1}
+/* Eintragen passt ohne Scrollen auf den Bildschirm */
+#addForm{gap:8px}
+#addForm .amount{padding:0 10px}#addForm .amount input{font-size:38px;padding:4px 0}#addForm .amount button{width:42px;height:42px}
+#addForm .pays{padding:3px}#addForm .pays button{padding:4px 2px}#addForm .pays button span{font-size:18px}
+#addForm .grid button{height:46px!important}
+#addForm .quick{gap:5px}#addForm .quick button{height:38px}
+#addForm .note{padding:9px 12px}#addForm .save{padding:11px}
+#status:empty{display:none}
 .mhead h2{order:-1;text-align:left;font-size:25px;font-weight:700;padding-left:2px}
 .mhead h2 span{font-weight:400}
 .mhead button{border:0;background:var(--pill);border-radius:99px;width:44px;height:40px;padding:0;font-size:20px}
@@ -143,10 +155,10 @@ button.cat.on{background:var(--c)!important;color:#fff!important;text-shadow:0 0
 .card{border-radius:20px}
 .months b{background:var(--acc)}
 .t tr.now td{color:var(--ink);background:var(--soft)}
-nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-width:456px;margin:0 auto;background:var(--pill);border:1px solid var(--line);border-radius:99px;padding:5px;gap:0;box-shadow:0 4px 18px rgba(0,0,0,.14)}
-nav button{color:var(--ink);border-radius:99px;padding:13px 2px;font-size:14.5px;max-width:none;font-weight:500}
+nav{left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom,0px)*.6);max-width:456px;margin:0 auto;background:var(--pill);border:1px solid var(--line);border-radius:99px;padding:5px;gap:0;box-shadow:0 4px 18px rgba(0,0,0,.14)}
+nav button{color:var(--ink);border-radius:99px;padding:12px 2px;font-size:14.5px;max-width:none;font-weight:500}
 nav button[aria-current=page]{background:var(--acc);color:#fff;font-weight:600}
-.toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+.toast{bottom:calc(76px + env(safe-area-inset-bottom,0px)*.6)}
 </style>
 
 <script>
@@ -170,6 +182,7 @@ let months={};
 let config={cats:DEFCATS,rates:[{from:'2026-01',v:1000}],count:'all',resets:[]};
 let view='add',cur=ym(new Date()),span='m',onlyOpen=false,catFilter=null;
 let wk=monday(new Date()),query='',picked=new Set();
+let addDate=null;
 let fix={items:{}},fixReady=false,openMonth=null;
 
 const all=()=>Object.entries(months).flatMap(([m,d])=>Object.entries(d.e||{}).filter(([,e])=>e).map(([id,e])=>({...e,id,m})));
@@ -263,7 +276,8 @@ function makeForm(box,init,onSave,onDelete){
   note.oninput=()=>{for(const b of quick.querySelectorAll('button'))b.classList.toggle('on',b.textContent===note.value)};
   let armed=false;
   const del=onDelete&&el('button',{type:'button',class:'neg',text:'Eintrag löschen',onclick:e=>{if(!armed){armed=true;e.target.textContent='Wirklich löschen? Noch einmal tippen.';return}onDelete()}});
-  box.replaceChildren(...[dateRow,el('div',{class:'amount'},plus,amount,el('span',{text:'€'})),payRow,grid,init?null:quick,note,save,del].filter(Boolean));
+  if(!init)addDate=dateRow;
+  box.replaceChildren(...[init?dateRow:null,el('div',{class:'amount'},plus,amount,el('span',{text:'€'})),payRow,grid,init?null:quick,note,save,del].filter(Boolean));
   draw();
   return draw;
 }
@@ -495,7 +509,7 @@ function drawList(){
   if(onlyOpen)list=list.filter(e=>!e.c);
   if(catFilter)list=list.filter(e=>(e.c||'ohne Kategorie')===catFilter);
   list.sort((a,b)=>b.m.localeCompare(a.m)||(b.d||0)-(a.d||0)||b.t-a.t);
-  const parts=[monthHead(year)];
+  const parts=[];
   if(catFilter)parts.push(el('button',{class:'on',style:'width:100%',text:catFilter+' · '+eur(sum(list))+'  ✕',onclick:()=>{catFilter=null;refresh()}}));
   else if(open||onlyOpen)parts.push(el('button',{class:onlyOpen?'on':'',style:'width:100%',text:onlyOpen?'Alle zeigen':`${open} ohne Kategorie nachtragen`,onclick:()=>{onlyOpen=!onlyOpen;refresh()}}));
   let last;
@@ -722,9 +736,9 @@ const redrawAdd=makeForm($('addForm'),null,async(m,entry)=>{
   const b=budget(m);
   toast(b.running?`Gespeichert. Heute noch ${eur(b.avail)} bar.`:`Gespeichert. ${MON[+m.slice(5)-1]}: ${b.rest<0?eur(-b.rest)+' Minus':eur(b.rest)+' übrig'}.`,'Rückgängig',()=>commit(m,id,null));
 });
-const TITLE={add:'Neue Ausgabe',list:'Einträge',save:'Rücklagen'};
+const TITLE={save:'Rücklagen'};
 function refresh(){
-  $('topIn').replaceChildren(...(view==='over'?viewTabs():[el('b',{text:TITLE[view]})]));
+  $('topIn').replaceChildren(...(view==='over'?viewTabs():[view==='add'?addDate:view==='list'?monthHead(span==='y'&&catFilter):el('b',{text:TITLE[view]})]));
   if(ready)$('status').textContent='';
   redrawAdd();
   if(view==='over')drawOver();
