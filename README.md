@@ -2,4 +2,4 @@
 
 Kleine Web-App fürs Handy: Ausgaben eintragen, auswerten und Rücklagen für feste Zahlungen planen.
 
-Alle Daten bleiben auf dem Gerät. In diesem Repository stehen keine persönlichen Einträge.
+Alle Daten liegen auf dem Gerät und auf Wunsch in der eigenen Baserow-Tabelle. In diesem Repository stehen keine persönlichen Einträge.

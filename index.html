@@ -656,7 +656,7 @@ function settings(){
         el('button',{text:'Sicherung speichern',onclick:backup}),
         el('button',{text:'Sicherung laden',onclick:restoreFile}),
         el('div',{class:'sub',text:'Letzte Sicherung: '+(localStorage.getItem('ausgaben-tracker:sicherung')||'noch keine')}),
-        el('button',{text:'Baserow-Verbindung testen',onclick:baserowTest})));
+        el('button',{text:sync?'Baserow-Abgleich':'Mit Baserow verbinden',onclick:baserow})));
   };
   draw();$('veil').hidden=false;
 }
@@ -707,26 +707,152 @@ function restoreFile(){
     const n=Object.entries(d.daten).filter(([k])=>k.startsWith('months/')).reduce((t,[,m])=>t+Object.values(m.e||{}).filter(Boolean).length,0),have=all().length;
     $('sheet').replaceChildren(head('Sicherung laden',el('button',{text:'✕','aria-label':'Schließen',onclick:close}),el('span',{style:'min-width:44px'})),
       el('div',{class:'form'},el('p',{style:'margin:0',text:`Die Datei enthält ${n} Einträge.`+(have?` Sie ersetzt die ${have} Einträge auf diesem Gerät.`:'')}),
-        el('button',{class:'save',type:'button',text:have?'Ersetzen':'Laden',onclick:()=>{try{store.put(copy(d.daten));close();toast(n+' Einträge geladen.')}catch(e){toast('Nicht geladen. Der Speicher ist voll oder gesperrt.')}}})));
+        el('button',{class:'save',type:'button',text:have?'Ersetzen':'Laden',onclick:()=>{try{if(sync){sync.base={};keepSync()}store.put(copy(d.daten));close();toast(n+' Einträge geladen.')}catch(e){toast('Nicht geladen. Der Speicher ist voll oder gesperrt.')}}})));
     $('veil').hidden=false;
   };
   inp.click();
 }
-// Prüft nur, ob Baserow Anfragen aus dem Browser annimmt. Der Schlüssel wird nicht gespeichert.
-function baserowTest(){
-  const inp=el('input',{class:'note',type:'password',placeholder:'Datenbank-Token aus Baserow','aria-label':'Datenbank-Token',autocomplete:'off',id:'token'}),out=el('p',{id:'tokenOut',style:'margin:0'});
-  $('sheet').replaceChildren(head('Baserow testen',el('button',{text:'✕','aria-label':'Schließen',onclick:close}),el('span',{style:'min-width:44px'})),
-    el('div',{class:'form'},inp,el('button',{class:'save',type:'button',text:'Verbindung testen',onclick:async()=>{
-      const t=inp.value.trim();if(!t){out.textContent='Bitte erst den Token einfügen.';return}
-      out.textContent='Teste …';
-      try{
-        const r=await fetch('https://api.baserow.io/api/database/tables/all-tables/',{headers:{Authorization:'Token '+t}});
-        if(r.status===401||r.status===403){out.textContent='Verbindung geht, aber Baserow lehnt den Token ab. (Code '+r.status+')';return}
-        if(!r.ok){out.textContent='Baserow antwortet mit Code '+r.status+'.';return}
-        const l=await r.json();out.textContent='Verbindung klappt. Gefundene Tabellen: '+(l.map(x=>x.name).join(', ')||'keine');
-      }catch(e){out.textContent=navigator.onLine?'Kein Zugriff: Der Browser oder Baserow blockiert die Anfrage.':'Du bist gerade offline.'}
-    }}),out,el('p',{class:'sub',style:'margin:0',text:'Der Token wird nur für diesen Test benutzt und nicht gespeichert.'})));
-  $('veil').hidden=false;
+/* ---------- Abgleich mit Baserow ---------- */
+// Jede Seite wird mit dem Stand des letzten Abgleichs (base) verglichen. Nur Geändertes wandert;
+// ist ein Eintrag auf beiden Seiten geändert, gilt das Gerät.
+const SKEY='ausgaben-tracker:sync',API='https://api.baserow.io/api/database/';
+const TBL='Ausgaben Tracker',CFG='App Einstellungen';
+let sync=null;try{sync=JSON.parse(localStorage.getItem(SKEY)||'null')}catch(e){}
+let syncing=false,again=false,syncTimer=null,syncNote='';
+const keepSync=()=>{if(sync)localStorage.setItem(SKEY,JSON.stringify(sync));else localStorage.removeItem(SKEY)};
+const PAYN={bar:'Bar',ec:'EC',ueb:'Überweisung'},PAYK={Bar:'bar',EC:'ec','Überweisung':'ueb'};
+const canon=o=>o===null||typeof o!=='object'?JSON.stringify(o):Array.isArray(o)?'['+o.map(canon).join()+']':'{'+Object.keys(o).filter(k=>o[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canon(o[k])).join()+'}';
+const sig=e=>canon([e.d||null,e.a,e.p||null,e.c||null,e.n&&e.n!==e.c?e.n:'']);
+class SyncError extends Error{}
+async function api(path,method='GET',body){
+  let r;
+  try{r=await fetch(API+path,{method,headers:{Authorization:'Token '+sync.token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined})}
+  catch(e){throw new SyncError(navigator.onLine?'Baserow ist gerade nicht erreichbar.':'Offline. Wird nachgeholt.')}
+  if(r.status===401||r.status===403)throw new SyncError('Baserow lehnt den Token ab.');
+  if(!r.ok){let c='';try{c=(await r.json()).error||''}catch(e){}throw new SyncError('Baserow meldet Fehler '+r.status+(c?' ('+c+')':'')+'.')}
+  return r.status===204?null:r.json();
+}
+async function rowsOf(table){
+  const out=[];
+  for(let p=1;;p++){const j=await api(`rows/table/${table}/?user_field_names=true&size=200&page=${p}`);out.push(...j.results);if(!j.next)return out}
+}
+const chunks=(l,n=100)=>{const o=[];for(let i=0;i<l.length;i+=n)o.push(l.slice(i,i+n));return o};
+const localEntries=all=>{const o={};for(const k in all)if(k.startsWith('months/'))for(const[id,e]of Object.entries(all[k].e||{}))if(e)o[k.slice(7)+'/'+id]=e;return o};
+function parseRow(r){
+  const a=r.Betrag===null||r.Betrag===''?NaN:Math.round(+r.Betrag*100);
+  const m=r.Datum?r.Datum.slice(0,7):String(r.Monat||'').trim();
+  if(!Number.isInteger(a)||a===0||!/^\d{4}-(0[1-9]|1[0-2])$/.test(m))return null;
+  const v=x=>x&&typeof x==='object'?x.value:x||null,c=v(r.Kategorie)||r['Weitere Kategorie']||null,n=(r.Eintrag||'').trim();
+  return {m,e:{d:r.Datum?+r.Datum.slice(8,10):null,a,p:PAYK[v(r.Zahlungsart)]||null,c,n:n===c||(!c&&n==='ohne Kategorie')?'':n,t:r.id}};
+}
+async function runSync(){
+  const s=sync,alive=()=>{if(sync!==s)throw new SyncError('')};
+  if(!s.tables){
+    const l=await api('tables/all-tables/'),f=n=>(l.find(x=>x.name===n)||{}).id;
+    if(!f(TBL)||!f(CFG))throw new SyncError('Tabelle „'+(f(TBL)?CFG:TBL)+'“ nicht gefunden.');
+    s.tables={main:f(TBL),cfg:f(CFG)};
+  }
+  const T=s.tables,fields=await api(`fields/table/${T.main}/`),opt={};
+  for(const n of['Kategorie','Zahlungsart'])opt[n]=Object.fromEntries(((fields.find(x=>x.name===n)||{}).select_options||[]).map(o=>[o.value,o.id]));
+  if(!fields.some(x=>x.name==='App-ID'))throw new SyncError('In Baserow fehlt die Spalte „App-ID“.');
+  const rows=await rowsOf(T.main),cfgRows=await rowsOf(T.cfg);alive();
+  const before=copy(store.load()),loc=localEntries(before),base=s.base;
+  // Zeilen aus Baserow den Einträgen zuordnen
+  const remote={},skip=new Set(),tag=[],free=[];
+  for(const r of rows){
+    const id=r['App-ID'],x=parseRow(r);
+    if(!x){if(id)skip.add(id);continue}
+    if(!id||!/^\d{4}-\d\d\/[^/]+$/.test(id)||remote[id]){free.push([r,x]);continue}
+    const key=x.m+'/'+id.slice(8);
+    remote[key]={row:r.id,e:x.e};if(key!==id)tag.push([r.id,key]);
+  }
+  // Zeilen ohne App-ID: gleicher Eintrag auf dem Gerät, sonst neu
+  const open={};for(const k in loc)if(!base[k]&&!remote[k]){const g=k.slice(0,7)+sig(loc[k]);(open[g]=open[g]||[]).push(k)}
+  for(const[r,x]of free){const hit=(open[x.m+sig(x.e)]||[]).shift(),key=hit||x.m+'/b'+r.id;remote[key]={row:r.id,e:x.e};tag.push([r.id,key])}
+  const pull={},create=[],patch=[],del=[],setBase={};let gone=0;
+  for(const k of new Set([...Object.keys(loc),...Object.keys(remote),...Object.keys(base)])){
+    if(skip.has(k))continue;
+    const l=loc[k],r=remote[k],b=base[k],ls=l?sig(l):null,rs=r?sig(r.e):null;
+    if(ls===rs){setBase[k]=ls;continue}
+    if(b===undefined){if(l&&r)patch.push([k,r.row]);else if(l)create.push(k);else pull[k]=r.e;continue}
+    if(ls===b){pull[k]=r?r.e:null;if(!r)gone++}
+    else if(!r)create.push(k);
+    else if(!l)del.push([k,r.row]);
+    else patch.push([k,r.row]);
+  }
+  if(gone>10&&!s.allowGone){s.ask=gone;throw new SyncError(`In Baserow fehlen auf einmal ${gone} Einträge.`)}
+  delete s.ask;delete s.allowGone;
+  // Einstellungen und Rücklagen
+  const cfgR={};for(const r of cfgRows)if(['config/main','config/fix'].includes(r.Name)&&!cfgR[r.Name]&&r.Inhalt){try{const v=JSON.parse(r.Inhalt);if(v&&typeof v==='object'&&!Array.isArray(v))cfgR[r.Name]={row:r.id,v}}catch(e){throw new SyncError('Die Tabelle „'+CFG+'“ ist nicht lesbar.')}}
+  const cfgPull={},cfgPush=[];
+  for(const k of['config/main','config/fix']){
+    const l=before[k],r=cfgR[k],b=s.cfg[k],ls=l?canon(l):null,rs=r?canon(r.v):null;
+    if(ls===rs){if(ls)s.cfg[k]=ls;continue}
+    if(r&&(!l||(b!==undefined&&ls===b)||(b===undefined&&!s.last)))cfgPull[k]=r.v;
+    else if(l)cfgPush.push([k,r&&r.row,l,ls]);
+  }
+  const bulk=(t,method,items)=>api(`rows/table/${t}/batch/?user_field_names=true`,method,{items});
+  // 0. Zuordnung zuerst festhalten, damit ein Abbruch nichts verdoppelt
+  for(const c of chunks(tag)){alive();await bulk(T.main,'PATCH',c.map(([id,k])=>({id,'App-ID':k,Monat:k.slice(0,7)})))}
+  // 1. Neues vom Server aufs Gerät, aber nur was sich dort inzwischen nicht geändert hat
+  if(Object.keys(pull).length||Object.keys(cfgPull).length){
+    const next=copy(store.load()),cur=localEntries(next);
+    for(const k in pull){
+      if((cur[k]?sig(cur[k]):null)!==(loc[k]?sig(loc[k]):null)){again=true;continue}
+      const m='months/'+k.slice(0,7),id=k.slice(8);next[m]=next[m]||{e:{}};next[m].e=next[m].e||{};
+      next[m].e[id]=pull[k]?{...pull[k],t:loc[k]?loc[k].t:pull[k].t}:null;
+      setBase[k]=pull[k]?sig(pull[k]):null;
+    }
+    for(const k in cfgPull){if(canon(next[k]||null)!==canon(before[k]||null)){again=true;continue}next[k]=cfgPull[k];s.cfg[k]=canon(cfgPull[k])}
+    s.own=true;try{store.put(next)}finally{delete s.own}
+  }
+  const mark=(k,v)=>{if(v===null)delete base[k];else base[k]=v};
+  for(const k in setBase)mark(k,setBase[k]);
+  keepSync();
+  // 2. Neues vom Gerät zu Baserow
+  const out=k=>{const e=loc[k],m=k.slice(0,7),known=e.c&&opt.Kategorie[e.c];return {'App-ID':k,Eintrag:e.n||e.c||'ohne Kategorie',Datum:e.d?m+'-'+pad(e.d):null,Monat:m,Betrag:(e.a/100).toFixed(2),Zahlungsart:opt.Zahlungsart[PAYN[e.p]]||null,Kategorie:known||null,'Weitere Kategorie':e.c&&!known?e.c:''}};
+  for(const c of chunks(create)){alive();await bulk(T.main,'POST',c.map(out));c.forEach(k=>mark(k,sig(loc[k])));keepSync()}
+  for(const c of chunks(patch)){alive();await bulk(T.main,'PATCH',c.map(([k,id])=>({id,...out(k)})));c.forEach(([k])=>mark(k,sig(loc[k])));keepSync()}
+  for(const c of chunks(del)){alive();await api(`rows/table/${T.main}/batch-delete/`,'POST',{items:c.map(x=>x[1])});c.forEach(([k])=>mark(k,null));keepSync()}
+  for(const[k,row,v,ls]of cfgPush){alive();const it={Name:k,Inhalt:JSON.stringify(v)};await bulk(T.cfg,row?'PATCH':'POST',[row?{id:row,...it}:it]);s.cfg[k]=ls}
+  s.last=Date.now();keepSync();
+}
+async function syncNow(){
+  if(!sync)return;
+  if(syncing){again=true;return}
+  syncing=true;again=false;clearTimeout(syncTimer);syncState();
+  try{await runSync();syncNote=''}
+  catch(e){syncNote=e instanceof SyncError?e.message:'Abgleich fehlgeschlagen: '+e.message;if(sync)try{keepSync()}catch(x){}}
+  syncing=false;syncState();
+  if(again&&!syncNote)syncSoon();
+}
+function syncSoon(){if(!sync)return;clearTimeout(syncTimer);syncTimer=setTimeout(syncNow,1500)}
+function syncState(){
+  const t=$('syncText');
+  if(t)t.textContent=syncing?'Gleiche ab …':syncNote||(sync&&sync.last?'Zuletzt abgeglichen: '+new Date(sync.last).toLocaleString('de-DE',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})+' Uhr, '+all().length+' Einträge':'Noch nicht abgeglichen.');
+  // Nur Probleme zeigen, die man selbst lösen muss; offline holt sich von allein nach
+  const need=/Token|fehlen|Tabelle|Spalte|Fehler|fehlgeschlagen/.test(syncNote);
+  $('status').textContent=need?'Baserow: '+syncNote+' Mehr unter Übersicht, Einstellungen.':'';
+}
+function baserow(){
+  const draw=()=>{
+    const f=el('div',{class:'form'});
+    if(!sync){
+      const inp=el('input',{class:'note',type:'password',placeholder:'Datenbank-Token aus Baserow','aria-label':'Datenbank-Token',autocomplete:'off',id:'token'});
+      f.append(inp,el('button',{class:'save',type:'button',text:'Verbinden',onclick:async()=>{
+        const t=inp.value.trim();if(!t)return toast('Bitte erst den Token einfügen.');
+        sync={token:t,base:{},cfg:{}};draw();await syncNow();
+        if(/lehnt den Token ab/.test(syncNote)){sync=null;keepSync();draw();toast(syncNote);syncNote='';syncState()}else draw();
+      }}),el('p',{class:'sub',style:'margin:0',text:'Der Token bleibt nur auf diesem Gerät. Danach gleicht die App von allein ab.'}));
+    }else{
+      f.append(el('p',{id:'syncText',style:'margin:0'}),el('button',{class:'save',type:'button',text:'Jetzt abgleichen',onclick:async()=>{await syncNow();draw()}}));
+      if(sync.ask)f.append(el('button',{type:'button',text:'Fehlende wieder zu Baserow hochladen',onclick:async()=>{delete sync.ask;sync.base={};await syncNow();draw()}}),
+        el('button',{type:'button',class:'neg',text:'Auch auf diesem Gerät löschen',onclick:async()=>{sync.allowGone=true;await syncNow();draw()}}));
+      f.append(el('button',{type:'button',text:'Verbindung trennen',onclick:()=>{sync=null;syncNote='';keepSync();draw();syncState()}}),el('p',{class:'sub',style:'margin:0',text:'Beim Trennen bleiben die Daten auf beiden Seiten erhalten.'}));
+    }
+    $('sheet').replaceChildren(head('Baserow',el('button',{text:'✕','aria-label':'Schließen',onclick:close}),el('span',{style:'min-width:44px'})),f);syncState();
+  };
+  draw();$('veil').hidden=false;
 }
 
 /* ---------- Start ---------- */
@@ -739,7 +865,7 @@ const redrawAdd=makeForm($('addForm'),null,async(m,entry)=>{
 const TITLE={save:'Rücklagen'};
 function refresh(){
   $('topIn').replaceChildren(...(view==='over'?viewTabs():[view==='add'?addDate:view==='list'?monthHead(span==='y'&&catFilter):el('b',{text:TITLE[view]})]));
-  if(ready)$('status').textContent='';
+  
   redrawAdd();
   if(view==='over')drawOver();
   if(view==='list')drawList();
@@ -751,7 +877,8 @@ function show(v){
   scrollTo(0,0);refresh();
 }
 for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{catFilter=null;onlyOpen=false;show(b.dataset.v)};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();syncNow()}});
+addEventListener('online',syncNow);
 
 try{
   store.load();db=localDb;
@@ -760,6 +887,9 @@ try{
   db.doc('config/main').onSnapshot(s=>{if(s.exists)config={...config,...s.data()};configReady=true;check()});
   db.doc('config/fix').onSnapshot(s=>{fix=s.exists?{...s.data(),exists:true}:{items:{}};fixReady=true;refresh()});
   db.collection('months').onSnapshot(q=>{months=Object.fromEntries(q.docs.map(d=>[d.id,d.data()]));gotMonths=true;check()});
+  if($('status'))$('status').textContent='';
+  store.subs.push(()=>{if(!(sync&&sync.own))syncSoon()});
+  syncNow();
   navigator.storage?.persist?.();
 }catch(e){$('status').textContent='Dieses Gerät lässt die App nicht speichern. Vielleicht ist der private Modus an.'}
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
