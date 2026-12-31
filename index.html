@@ -472,7 +472,7 @@ function drawOver(){
   const chart=catCard(list,c=>{catFilter=c;onlyOpen=false;show('list')});
   const pay=el('div',{class:'card'},el('h3',{text:'Nach Zahlungsart'}),...[...PAYS,[null,'ohne Angabe']].map(([k,l])=>{const v=sum(list.filter(e=>(e.p||null)===k));return v?kv(l,eur(v)):null}).filter(Boolean));
   const parts=[monthHead(year),tabs];
-  if(!year){
+  if(!year&&cur>='2026-01'){
     const b=budget(cur),v=b.running?b.avail:b.rest;
     const title=b.running?'heute noch bar verfügbar':b.past?(v<0?'Minus, in den nächsten Monat übernommen':'übrig, zurück aufs Konto'):'Tagesgeld in diesem Monat';
     parts.push(el('div',{class:'card'},
@@ -697,12 +697,35 @@ async function backup(){
   const t=new Date();
   if(await saveFile('Ausgaben Sicherung '+iso(t)+'.json',JSON.stringify({app:'ausgaben-tracker',vom:t.toISOString(),daten:store.load()}),'application/json')){try{localStorage.setItem('ausgaben-tracker:sicherung',iso(t))}catch(e){}}
 }
+// Datei, die Einträge ergänzt: Vorhandenes bleibt, ein zweites Laden verdoppelt nichts
+const validAdd=d=>d.app==='ausgaben-tracker'&&d.monate&&Object.entries(d.monate).every(([k,v])=>/^\d{4}-(0[1-9]|1[0-2])$/.test(k)&&Object.values(v.e).every(e=>e&&Number.isInteger(e.a)));
+function addFile(d){
+  const next=copy(store.load());let n=0;
+  for(const[m,v]of Object.entries(d.monate)){
+    const k='months/'+m;next[k]=next[k]||{e:{}};next[k].e=next[k].e||{};
+    for(const[id,e]of Object.entries(v.e))if(!(id in next[k].e)){next[k].e[id]=e;n++}
+  }
+  const fixN=Object.keys(d.fix||{}).length;
+  $('sheet').replaceChildren(head('Einträge ergänzen',el('button',{text:'✕','aria-label':'Schließen',onclick:close}),el('span',{style:'min-width:44px'})),
+    el('div',{class:'form'},el('p',{style:'margin:0',text:`${n} neue Einträge kommen dazu, deine ${all().length} vorhandenen bleiben.`+(fixN?` Außerdem werden ${fixN} feste Zahlungen aktualisiert.`:'')}),
+      el('button',{class:'save',type:'button',text:'Ergänzen',onclick:async()=>{
+        try{
+          store.put(next);
+          const cats=config.cats||DEFCATS,neu=(d.cats||[]).filter(c=>!cats.includes(c));
+          if(neu.length)await saveConfig({cats:[...cats,...neu]});
+          if(fixN){const now=new Date(),patch={items:d.fix};if(fix.konto&&iso(now)>fix.konto.am)patch.konto={v:balance(now),am:iso(now)};await saveFix(patch)}
+          close();toast(n+' Einträge ergänzt.');
+        }catch(e){toast('Nicht geladen. Der Speicher ist voll oder gesperrt.')}
+      }})));
+  $('veil').hidden=false;
+}
 function restoreFile(){
   const inp=el('input',{type:'file',accept:'.json,application/json',style:'display:none'});
   document.body.append(inp);
   inp.onchange=async()=>{
     const f=inp.files[0];inp.remove();if(!f)return;
     let d;try{d=JSON.parse(await f.text())}catch(e){}
+    if(d&&d.dazu&&validAdd(d))return addFile(d);
     if(!validBackup(d))return toast('Das ist keine Sicherung dieser App.');
     const n=Object.entries(d.daten).filter(([k])=>k.startsWith('months/')).reduce((t,[,m])=>t+Object.values(m.e||{}).filter(Boolean).length,0),have=all().length;
     $('sheet').replaceChildren(head('Sicherung laden',el('button',{text:'✕','aria-label':'Schließen',onclick:close}),el('span',{style:'min-width:44px'})),
