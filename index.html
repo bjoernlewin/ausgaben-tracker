@@ -349,7 +349,7 @@ function donut(slices,total){
   const NS='http://www.w3.org/2000/svg';
   const s=(tag,a)=>{const n=document.createElementNS(NS,tag);for(const k in a)n.setAttribute(k,a[k]);return n};
   const svg=s('svg',{viewBox:'-100 -100 200 200',class:'donut',role:'img','aria-label':'Tortendiagramm der Ausgaben nach Kategorie'});
-  const center=s('text',{'text-anchor':'middle',y:'-2','font-size':'21','font-weight':'700',fill:'currentColor'});center.textContent=eur(total);
+  const center=s('text',{'text-anchor':'middle',y:'-2','font-size':total>=1e6?'17':'21','font-weight':'700',fill:'currentColor'});center.textContent=eur(total);
   const sub=s('text',{'text-anchor':'middle',y:'18','font-size':'12',fill:'currentColor',opacity:'.65'});sub.textContent='gesamt';
   let a=-Math.PI/2;
   for(const x of slices){
