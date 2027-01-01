@@ -513,14 +513,23 @@ function drawList(){
   if(catFilter)parts.push(el('button',{class:'on',style:'width:100%',text:catFilter+' · '+eur(sum(list))+'  ✕',onclick:()=>{catFilter=null;refresh()}}));
   else if(open||onlyOpen)parts.push(el('button',{class:onlyOpen?'on':'',style:'width:100%',text:onlyOpen?'Alle zeigen':`${open} ohne Kategorie nachtragen`,onclick:()=>{onlyOpen=!onlyOpen;refresh()}}));
   let last;
-  for(const e of list){
+  const show1=e=>{
     const key=e.m+'-'+e.d;
     if(key!==last){last=key;const d=e.d&&new Date(+e.m.slice(0,4),+e.m.slice(5)-1,e.d);
       parts.push(el('div',{class:'day',text:d?`${WD[d.getDay()]}, ${e.d}. ${MON[d.getMonth()]}`:'ohne Datum'}))}
     parts.push(el('button',{class:'item',style:'--c:'+color(e.c),onclick:()=>edit(e)},
       el('div',{},el('span',{text:e.c||'ohne Kategorie'}),el('small',{text:[payName(e.p),e.n].filter(Boolean).join(' · ')})),el('b',{text:eur(e.a)})));
-  }
+  };
   if(!list.length)parts.push(el('p',{class:'sub',text:'Keine Einträge in diesem Monat.'}));
+  list.forEach(show1);
+  // Am Monatsanfang reicht die Liste zurück: die letzten 7 Tage, mindestens aber 5 Einträge
+  const now=new Date();
+  if(!catFilter&&!onlyOpen&&cur===ym(now)){
+    const from=iso(new Date(now.getFullYear(),now.getMonth(),now.getDate()-6));
+    const old=all().filter(e=>e.d&&e.m<cur).sort(newest);
+    const back=old.filter((e,i)=>e.m+'-'+pad(e.d)>=from||i<5-list.length);
+    if(back.length){parts.push(el('h3',{style:'margin:18px 0 0',text:'Davor'}));back.forEach(show1)}
+  }
   $('v-list').replaceChildren(...parts);
 }
 

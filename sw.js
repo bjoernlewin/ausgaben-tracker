@@ -1,5 +1,5 @@
 // Startet sofort aus dem Gerätespeicher und holt neue Fassungen im Hintergrund.
-const CACHE='ausgaben-tracker-v6';
+const CACHE='ausgaben-tracker-v7';
 const FILES=['./','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 // nur eigene alte Fassungen löschen, andere Apps auf derselben Adresse nicht anfassen
