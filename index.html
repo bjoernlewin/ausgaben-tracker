@@ -520,7 +520,6 @@ function drawList(){
     parts.push(el('button',{class:'item',style:'--c:'+color(e.c),onclick:()=>edit(e)},
       el('div',{},el('span',{text:e.c||'ohne Kategorie'}),el('small',{text:[payName(e.p),e.n].filter(Boolean).join(' · ')})),el('b',{text:eur(e.a)})));
   };
-  if(!list.length)parts.push(el('p',{class:'sub',text:'Keine Einträge in diesem Monat.'}));
   list.forEach(show1);
   // Am Monatsanfang reicht die Liste zurück: die letzten 7 Tage, mindestens aber 5 Einträge
   const now=new Date();
@@ -528,8 +527,9 @@ function drawList(){
     const from=iso(new Date(now.getFullYear(),now.getMonth(),now.getDate()-6));
     const old=all().filter(e=>e.d&&e.m<cur).sort(newest);
     const back=old.filter((e,i)=>e.m+'-'+pad(e.d)>=from||i<5-list.length);
-    if(back.length){parts.push(el('h3',{style:'margin:18px 0 0',text:'Davor'}));back.forEach(show1)}
+    back.forEach(show1);
   }
+  if(!last)parts.push(el('p',{class:'sub',text:'Keine Einträge in diesem Monat.'}));
   $('v-list').replaceChildren(...parts);
 }
 
