@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ausgaben Tracker</title>
+<script>try{const t=localStorage.getItem('ausgaben-tracker:design');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -651,6 +652,11 @@ function fixEdit(x){
 }
 
 /* ---------- Einstellungen ---------- */
+// Gilt nur für dieses Gerät; ohne Wahl richtet sich die App nach dem Gerät
+function setDesign(t){
+  if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;
+  try{if(t)localStorage.setItem('ausgaben-tracker:design',t);else localStorage.removeItem('ausgaben-tracker:design')}catch(e){}
+}
 function settings(){
   const draw=()=>{
     const now=ym(new Date()),b=budget(cur);
@@ -658,6 +664,8 @@ function settings(){
     const reset=(config.resets||[]).includes(cur),label=MON[+cur.slice(5)-1]+' '+cur.slice(0,4);
     $('sheet').replaceChildren(head('Einstellungen',el('button',{text:'✕','aria-label':'Schließen',onclick:close}),el('span',{style:'min-width:44px'})),
       el('div',{class:'form'},
+        el('b',{text:'Darstellung'}),
+        el('div',{class:'row'},...[['','Automatisch'],['light','Hell'],['dark','Dunkel']].map(([k,l])=>{const on=(document.documentElement.dataset.theme||'')===k;return el('button',{type:'button',class:on?'on':'','aria-pressed':String(on),text:l,onclick:()=>{setDesign(k);draw()}})})),
         el('b',{text:'Budget pro Tag, gültig ab '+label}),
         el('div',{class:'row'},rate,el('button',{text:'Übernehmen',onclick:()=>{const v=parseAmount(rate.value);if(!(v>0))return toast('Bitte einen Betrag eingeben.');saveConfig({rates:[...config.rates.filter(r=>r.from!==cur),{from:cur,v}]});toast('Budget gespeichert.');draw()}})),
         el('button',{text:reset?`Minus vor ${label} wieder mitnehmen`:`Minus vor ${label} streichen`,onclick:()=>{saveConfig({resets:reset?config.resets.filter(x=>x!==cur):[...(config.resets||[]),cur]});draw()}}),
